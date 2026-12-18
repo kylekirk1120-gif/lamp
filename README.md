@@ -7,7 +7,7 @@ No accounts and no social features. Everything you save stays on your phone.
 ## What's in it
 
 - **Feed:** swipe up through about 200 verses grouped into 13 topics, plus a verse of the day. Each verse is read
-  aloud in a natural voice (Heart or Michael) and every word lights up as it's spoken. Tap to pause.
+  aloud in a natural voice (Heart or Adam) and every word lights up as it's spoken. Tap to pause.
   You can save a verse, add it to Memorize, or open its chapter.
 - **Plans:** guided reading so you always know where to read next. Shelves: Start here (John, The Big Story, Who Is Jesus?),
   topics for what you're going through (anxiety, prayer, hard times, identity, forgiveness, wisdom, love, courage,

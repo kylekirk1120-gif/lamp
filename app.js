@@ -41,7 +41,11 @@ const S = loadState();
 function loadState() {
   try {
     const s = JSON.parse(localStorage.getItem('lamp') || 'null');
-    if (s && s.v === 1) return { ...DEFAULT_STATE, ...s, settings: { ...DEFAULT_STATE.settings, ...s.settings } };
+    if (s && s.v === 1) {
+      const st = { ...DEFAULT_STATE, ...s, settings: { ...DEFAULT_STATE.settings, ...s.settings } };
+      if (st.settings.voice === 'am_michael') st.settings.voice = 'am_adam'; // Michael was replaced by Adam
+      return st;
+    }
   } catch (e) { /* fall through to a fresh state */ }
   return structuredClone(DEFAULT_STATE);
 }
@@ -599,7 +603,7 @@ function openSettings() {
   const st = S.settings;
   const seg = (name, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button data-sact="${name}:${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   sheet(`<h2>Settings</h2>
-    <div class="setting"><span>Narrator voice</span>${seg('voice', [['af_heart', 'Heart'], ['am_michael', 'Michael']], st.voice)}</div>
+    <div class="setting"><span>Narrator voice</span>${seg('voice', [['af_heart', 'Heart'], ['am_adam', 'Adam']], st.voice)}</div>
     <div class="setting"><span>Speed</span>${seg('speed', [[0.85, 'Slow'], [1, 'Normal'], [1.15, 'Fast']], st.speed)}</div>
     <div class="setting"><span>Text size</span>${seg('size', [[23, 'A'], [27, 'A+'], [31, 'A++']], st.size)}</div>
     <div class="setting"><span>Play each verse as you swipe</span><button class="switch ${st.autoplay ? 'on' : ''}" data-sact="autoplay"></button></div>
