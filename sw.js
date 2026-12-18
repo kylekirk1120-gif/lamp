@@ -1,11 +1,12 @@
 // Lamp offline support. Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'lamp-v2';
+const VERSION = 'lamp-v3';
 const SHELL = ['./', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/apple-touch-icon.png', 'data/index.json', 'data/feed.json', 'audio/af_heart/timings.json', 'audio/am_michael/timings.json'];
 const DATA = 'lamp-data-v1'; // Bible books and narration: kept across app updates
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Cache files one by one so a single missing file (e.g. a voice not uploaded yet) can't break offline use.
+  e.waitUntil(caches.open(VERSION).then((c) => Promise.all(SHELL.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== DATA).map((k) => caches.delete(k))))
