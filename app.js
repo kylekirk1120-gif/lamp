@@ -23,6 +23,7 @@ const ICON = {
   flame: '<svg viewBox="0 0 24 24"><path d="M12 2.5c1.5 1.7 2.3 2.9 2.3 4.1a2.3 2.3 0 0 1-4.6 0c0-1.2.8-2.4 2.3-4.1z"/><path d="M12 9v1.8"/><rect x="8.5" y="10.8" width="7" height="8.7" rx="1"/><path d="M6 21.3h12"/></svg>',
   mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
   speaker: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M8 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v7a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>',
 };
 
 // ---------------------------------------------------------------- state (saved on this device)
@@ -116,25 +117,36 @@ function timings(voice) {
 }
 
 // Device text-to-speech (Bible reader, memorize). Highlights words when the browser reports word boundaries.
+// onend(ok, why): why is 'silent' when the voice never really spoke. Some iOS versions do that inside home-screen
+// apps: speak() is accepted but nothing plays, so watch for it instead of failing without a word.
 const tts = {
   voice: null,
+  u: null,
   pick() {
     const vs = speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
     const score = (v) => (/premium|enhanced|natural|neural/i.test(v.name) ? 4 : 0) + (/en[-_]US/i.test(v.lang) ? 2 : 0) + (/samantha|ava|aria|jenny|guy|alex/i.test(v.name) ? 1 : 0);
     this.voice = vs.sort((a, b) => score(b) - score(a))[0] || null;
   },
   speak(text, { onword, onend } = {}) {
-    speechSynthesis.cancel();
+    if (!('speechSynthesis' in window)) { onend && onend(false, 'silent'); return; }
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     if (!this.voice) this.pick();
     const u = new SpeechSynthesisUtterance(speakable(text));
-    if (this.voice) u.voice = this.voice;
+    if (this.voice) { u.voice = this.voice; u.lang = this.voice.lang; } else u.lang = 'en-US';
     u.rate = 0.95 * S.settings.speed;
-    u.onboundary = (e) => { if (e.name === 'word' || e.name === undefined) onword && onword(e.charIndex); };
-    u.onend = () => onend && onend(true);
-    u.onerror = () => onend && onend(false);
+    const t0 = performance.now();
+    let began = false, over = false;
+    const finish = (ok, why) => { if (over) return; over = true; clearTimeout(watch); if (this.u === u) this.u = null; onend && onend(ok, why); };
+    u.onstart = () => { began = true; };
+    u.onboundary = (e) => { began = true; if (e.name === 'word' || e.name === undefined) onword && onword(e.charIndex); };
+    // Real speech takes ~70 ms a character; "finished" far sooner than that means nothing was heard.
+    u.onend = () => (performance.now() - t0 < text.length * 15 ? finish(false, 'silent') : finish(true));
+    u.onerror = (e) => finish(false, e.error === 'interrupted' || e.error === 'canceled' ? 'stopped' : 'silent');
+    const watch = setTimeout(() => { if (!began) { if (this.u === u) this.stop(); finish(false, 'silent'); } }, 5000);
+    this.u = u; // hold on to it: an utterance that gets garbage-collected can lose its end event
     speechSynthesis.speak(u);
   },
-  stop() { speechSynthesis.cancel(); },
+  stop() { if ('speechSynthesis' in window) speechSynthesis.cancel(); },
 };
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => tts.pick();
 
@@ -142,6 +154,34 @@ function toast(msg) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('show');
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// Sending a verse to someone: the phone's share sheet (Messages, WhatsApp, Mail, Copy…), or copy where there is none.
+// Call these straight from a tap, before any await: iOS only opens the share sheet in direct response to a tap.
+const verseMessage = (text, ref) => `${text}\n— ${ref} (BSB)`;
+async function shareVerse(text, ref) {
+  const msg = verseMessage(text, ref);
+  if (navigator.share) {
+    try { await navigator.share({ text: msg }); return; } catch (e) { if (e.name === 'AbortError') return; } // AbortError: share sheet closed
+  }
+  copyVerse(text, ref);
+}
+async function copyVerse(text, ref) {
+  const msg = verseMessage(text, ref);
+  let ok;
+  try { await navigator.clipboard.writeText(msg); ok = true; } catch { ok = legacyCopy(msg); }
+  toast(ok ? 'Copied. Paste it into a message' : 'Copy not available');
+}
+function legacyCopy(s) { // for browsers that refuse the clipboard API
+  const ta = document.createElement('textarea');
+  ta.value = s; ta.readOnly = true; // readonly: no keyboard pops up on iPhone
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(ta);
+  ta.select(); ta.setSelectionRange(0, s.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* not supported */ }
+  ta.remove();
+  return ok;
 }
 
 // ================================================================ FEED
@@ -218,6 +258,7 @@ async function renderFeed() {
         <button data-act="save" class="${S.saved[k] ? 'on' : ''}">${ICON.heart}<span>Save</span></button>
         <button data-act="mem" class="mem ${S.mem[k] ? 'on' : ''}">${ICON.brain}<span>Memorize</span></button>
         <button data-act="read">${ICON.book}<span>Chapter</span></button>
+        <button data-act="share">${ICON.share}<span>Share</span></button>
       </div>
       <div class="bar"></div>
     </section>`;
@@ -347,6 +388,7 @@ $('#view-feed').addEventListener('click', (e) => {
     if (a === 'save') { const on = toggleSaved(k); act.classList.toggle('on', on); if (on) { S.likes[item.topic] = (S.likes[item.topic] || 0) + 1; save(); } }
     if (a === 'mem') { const on = toggleMem(k); act.classList.toggle('on', on); }
     if (a === 'read') { stopFeedAudio(); openReader(item.b, item.c, item.v1, item.v2); }
+    if (a === 'share') shareVerse(item.text, refOf(item));
     return;
   }
   toggleCardAudio(card);
@@ -483,12 +525,28 @@ async function runSearch(q) {
 }
 
 // Reading a chapter aloud with the device voice, verse by verse.
-function startReading(fromV = 1) {
-  const els = $$('#view-bible .v').filter((el) => +el.dataset.v >= fromV);
+function startReading(fromV = 1, toV = Infinity) {
+  const els = $$('#view-bible .v').filter((el) => +el.dataset.v >= fromV && +el.dataset.v <= toV);
   if (!els.length) return;
   R.reading = { i: 0, els };
   renderPlayer();
+  setListenIcons();
   readNext();
+}
+// 🔈 in the header or the plan bar. In a plan, read just today's verses when the reading is part of a chapter.
+function toggleListen() {
+  if (R.reading) { stopReading(); return; }
+  const pr = R.plan && parseReading(R.plan.readings[R.plan.idx]);
+  if (pr && pr.v1 && pr.b === R.b && pr.c === R.c) startReading(pr.v1, pr.v2); else startReading(1);
+}
+function setListenIcons() {
+  $$('#view-bible [data-act=listen]').forEach((b) => { b.innerHTML = R.reading ? ICON.pause : ICON.speaker; b.setAttribute('aria-label', R.reading ? 'Stop reading' : 'Listen'); });
+}
+function voiceTrouble() {
+  sheet(`<h2>No sound from your phone's voice</h2>
+    <p class="muted">Reading aloud here uses your phone's built-in voice. Some iPhone updates mute that voice inside apps added to the home screen. The narrated Feed isn't affected.</p>
+    <p class="muted">Things to try: turn the volume up, or open ${esc(location.host + location.pathname)} in Safari and tap 🔈 there.</p>
+    <button class="btn primary block" data-sact="ok" style="margin-top:8px">OK</button>`, () => closeSheet());
 }
 function readNext() {
   const r = R.reading;
@@ -501,7 +559,12 @@ function readNext() {
   const text = el.lastChild.textContent; // the verse text, without its <sup> number
   markActive();
   tts.speak(text, {
-    onend: (ok) => { if (R.reading === r && ok) { r.i++; readNext(); } },
+    onend: (ok, why) => {
+      if (R.reading !== r) return;
+      if (ok) { r.i++; readNext(); return; }
+      stopReading();
+      if (why === 'silent') voiceTrouble();
+    },
   });
   const lbl = $('.player .lbl');
   if (lbl) lbl.textContent = `Reading verse ${el.dataset.v}`;
@@ -511,6 +574,7 @@ function stopReading() {
   R.reading = null;
   $$('#view-bible .v.reading').forEach((x) => x.classList.remove('reading'));
   const p = $('#view-bible .player'); if (p) p.remove();
+  setListenIcons();
 }
 function renderPlayer() {
   const p = document.createElement('div');
@@ -535,7 +599,7 @@ $('#view-bible').addEventListener('click', async (e) => {
       R.b = b; R.c = c; S.last = { b, c }; save();
       await renderBible(); $('#reader-scroll').scrollTop = 0; return;
     }
-    if (a === 'listen') { if (R.reading) stopReading(); else startReading(1); return; }
+    if (a === 'listen') { toggleListen(); return; }
     if (a === 'stop-reading') { stopReading(); return; }
     if (a === 'plan-exit') { R.plan = null; renderBible(); return; }
     if (a === 'plan-next') { planNext(); return; }
@@ -564,17 +628,21 @@ function openVerseSheet() {
   const nums = [...R.sel].sort((a, b) => a - b);
   const k = key(R.b, R.c, nums[0], nums[nums.length - 1]);
   const ref = refOf(parseKey(k));
+  // Read the text off the page so Share runs right inside the tap (see shareVerse).
+  const text = $$('#view-bible .v').filter((el) => R.sel.has(+el.dataset.v)).map((el) => el.lastChild.textContent).join(' ');
   sheet(`<h2>${esc(ref)}</h2>
-    <div class="acts">
+    <div class="acts five">
       <button data-sact="save" class="${S.saved[k] ? 'on' : ''}">${ICON.heart}${S.saved[k] ? 'Saved' : 'Save'}</button>
-      <button data-sact="mem" class="${S.mem[k] ? 'on' : ''}">${ICON.brain}${S.mem[k] ? 'Memorizing' : 'Memorize'}</button>
+      <button data-sact="mem" class="${S.mem[k] ? 'on' : ''}">${ICON.brain}Memorize</button>
       <button data-sact="listen">${ICON.speaker}Listen</button>
+      <button data-sact="share">${ICON.share}Share</button>
       <button data-sact="copy">${ICON.copy}Copy</button>
     </div>`, async (a) => {
     if (a === 'save') { toggleSaved(k); await renderBible(); }
     if (a === 'mem') toggleMem(k);
     if (a === 'listen') { const from = nums[0]; closeSheet(); R.sel.clear(); $$('#view-bible .v.sel').forEach((x) => x.classList.remove('sel')); startReading(from); return; }
-    if (a === 'copy') { const txt = `${await textOf(parseKey(k))}\n— ${ref} (BSB)`; try { await navigator.clipboard.writeText(txt); toast('Copied'); } catch { toast('Copy not available'); } }
+    if (a === 'share') shareVerse(text, ref);
+    if (a === 'copy') copyVerse(text, ref);
     closeSheet(); R.sel.clear(); $$('#view-bible .v.sel').forEach((x) => x.classList.remove('sel'));
   }, () => { R.sel.clear(); $$('#view-bible .v.sel').forEach((x) => x.classList.remove('sel')); });
 }
@@ -1216,7 +1284,7 @@ function planBar() {
   return `<div class="planbar">
     <button class="iconbtn" data-act="plan-exit" aria-label="Leave plan">${ICON.close}</button>
     <div class="lbl"><b>${esc(pl.title)} · Day ${pl.day + 1}</b><span>${onIt ? `${esc(readingLabel(pl.readings[pl.idx]))}${pl.readings.length > 1 ? ` · ${pl.idx + 1} of ${pl.readings.length}` : ''}` : 'Tap to go back to today\'s reading'}</span></div>
-    ${onIt ? `<button class="btn primary" data-act="plan-next">${last ? 'Done ✓' : 'Next ›'}</button>` : `<button class="btn" data-act="plan-back">Back</button>`}
+    ${onIt ? `<button class="iconbtn" data-act="listen" aria-label="Listen">${ICON.speaker}</button><button class="btn primary" data-act="plan-next">${last ? 'Done ✓' : 'Next ›'}</button>` : `<button class="btn" data-act="plan-back">Back</button>`}
   </div>`;
 }
 async function planNext() {

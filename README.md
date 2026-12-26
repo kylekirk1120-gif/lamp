@@ -8,16 +8,17 @@ No accounts and no social features. Everything you save stays on your phone.
 
 - **Feed:** swipe up through about 200 verses grouped into 13 topics, plus a verse of the day. Each verse is read
   aloud in a natural voice (Heart or Adam) and every word lights up as it's spoken. Tap to pause.
-  You can save a verse, add it to Memorize, or open its chapter.
+  You can save a verse, add it to Memorize, open its chapter, or share it (the phone's share sheet: Messages, Mail, Copy…).
 - **Plans:** guided reading so you always know where to read next. Shelves: Start here (John, The Big Story, Who Is Jesus?),
   topics for what you're going through (anxiety, prayer, hard times, identity, forgiveness, wisdom, love, courage,
   gratitude, purpose), stories and people (Joseph, Exodus, David, Elijah, the Sermon on the Mount, parables, Acts),
   through the Bible (in a year, New Testament in 90 days, the Gospels, Psalms & Proverbs) and section by section.
   Any book can also be read as a chapter-a-day plan. Plans are self-paced: "Day 5" is the next day you haven't
-  finished. A bar in the reader takes you through each day's readings.
+  finished. A bar in the reader takes you through each day's readings; its 🔈 reads that day's verses aloud.
 - **Bible:** all 66 books and 31,102 verses, listed by section with a one-line description of each book. Psalm titles show as headings. Search covers every verse, or
-  type a reference ("john 3:16", "1 cor 13", "ps 23"). Tap verses to save, memorize, copy or listen. 🔈 reads the
-  chapter aloud with the phone's own voice.
+  type a reference ("john 3:16", "1 cor 13", "ps 23"). Tap verses to save, memorize, listen, share or copy. 🔈 reads the
+  chapter aloud with the phone's own voice. If that voice plays nothing (some iOS versions mute it in home-screen apps),
+  Lamp says so instead of failing silently.
 - **Memorize:** spaced review. A new verse starts with **listen & repeat** (hear a phrase, say it back, phrases build
   up into the whole verse), then fill-in-the-blank, then put-the-words-in-order, then **recite out loud** (speech
   recognition checks each word). Verses come back just before you'd forget them (1, 2, 4, 7, 14, 30… days). A missed verse
