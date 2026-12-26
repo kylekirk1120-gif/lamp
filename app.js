@@ -115,6 +115,14 @@ function timings(voice) {
   if (!timingCache[voice]) timingCache[voice] = fetch(`audio/${voice}/timings.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
   return timingCache[voice];
 }
+// Narrated chapters for the guided plans (Heart, made by tools/make_plan_audio.py): {p: pause_ms, ch: {"43.1": {d, s: [verse start ms]}}}.
+// Loaded at start, so a tap on 🔈 can start the MP3 straight away (iOS only plays audio started right inside a tap).
+const NARR_VOICE = 'af_heart';
+const narr = new Audio();
+let NARR = null;
+function loadNarration() {
+  return fetch(`audio/${NARR_VOICE}/chapters.json`).then((r) => (r.ok ? r.json() : null)).then((j) => { NARR = j; }).catch(() => {});
+}
 
 // Device text-to-speech (Bible reader, memorize). Highlights words when the browser reports word boundaries.
 // onend(ok, why): why is 'silent' when the voice never really spoke. Some iOS versions do that inside home-screen
@@ -524,15 +532,55 @@ async function runSearch(q) {
   out.innerHTML = html;
 }
 
-// Reading a chapter aloud with the device voice, verse by verse.
-function startReading(fromV = 1, toV = Infinity) {
+// Reading a chapter aloud: the narrated MP3 when this chapter has one, otherwise the device voice, verse by verse.
+function startReading(fromV = 1, toV = Infinity, deviceVoice = false) {
   const els = $$('#view-bible .v').filter((el) => +el.dataset.v >= fromV && +el.dataset.v <= toV);
   if (!els.length) return;
+  const n = !deviceVoice && NARR && NARR.ch[`${R.b}.${R.c}`];
+  if (n) { startNarration(n, els); return; }
   R.reading = { i: 0, els };
   renderPlayer();
   setListenIcons();
   readNext();
 }
+function startNarration(n, els) {
+  const first = +els[0].dataset.v, last = +els[els.length - 1].dataset.v;
+  const from = n.s[first - 1];
+  // Stop as the pause after the last verse begins (its speech ends NARR.p ms before the next verse starts). timeupdate
+  // only fires every ~250 ms, so it can stop a little late: that lands in the pause, not on the next verse's first word.
+  const end = last < n.s.length ? n.s[last] - NARR.p : Infinity;
+  const r = { mp3: true, els, n, end, i: -1 };
+  R.reading = r;
+  renderPlayer();
+  setListenIcons();
+  markActive();
+  narr.src = `audio/${NARR_VOICE}/ch/${R.b}.${R.c}.mp3${from ? `#t=${from / 1000}` : ''}`;
+  narr.playbackRate = S.settings.speed;
+  // #t= starts it at the verse; this is the backup for browsers that ignore it. (R.reading === r: a stale listener from a
+  // reading stopped before it loaded must not move the next one.)
+  if (from) narr.addEventListener('loadedmetadata', () => { if (R.reading === r && narr.currentTime < from / 1000 - 0.3) narr.currentTime = from / 1000; }, { once: true });
+  const fail = () => { if (R.reading !== r) return; stopReading(); startReading(first, last, true); }; // e.g. offline before it was cached
+  narr.play().then(narrTick).catch(fail);
+  narr.onerror = fail;
+}
+function narrTick() {
+  const r = R.reading;
+  if (!r || !r.mp3) return;
+  const ms = narr.currentTime * 1000;
+  if (ms >= r.end) { stopReading(); return; }
+  let j = 0;
+  for (let k = 0; k < r.els.length; k++) if (r.n.s[+r.els[k].dataset.v - 1] <= ms + 80) j = k;
+  if (j === r.i) return;
+  r.i = j;
+  const el = r.els[j];
+  $$('#view-bible .v.reading').forEach((x) => x.classList.remove('reading'));
+  el.classList.add('reading');
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const lbl = $('.player .lbl');
+  if (lbl) lbl.textContent = `Reading verse ${el.dataset.v}`;
+}
+narr.addEventListener('timeupdate', narrTick);
+narr.addEventListener('ended', () => { if (R.reading && R.reading.mp3) stopReading(); });
 // 🔈 in the header or the plan bar. In a plan, read just today's verses when the reading is part of a chapter.
 function toggleListen() {
   if (R.reading) { stopReading(); return; }
@@ -570,7 +618,7 @@ function readNext() {
   if (lbl) lbl.textContent = `Reading verse ${el.dataset.v}`;
 }
 function stopReading() {
-  if (R.reading) tts.stop();
+  if (R.reading) { if (R.reading.mp3) { narr.onerror = null; narr.pause(); } else tts.stop(); }
   R.reading = null;
   $$('#view-bible .v.reading').forEach((x) => x.classList.remove('reading'));
   const p = $('#view-bible .player'); if (p) p.remove();
@@ -675,7 +723,7 @@ function openSettings() {
     <div class="setting"><span>Speed</span>${seg('speed', [[0.85, 'Slow'], [1, 'Normal'], [1.15, 'Fast']], st.speed)}</div>
     <div class="setting"><span>Text size</span>${seg('size', [[23, 'A'], [27, 'A+'], [31, 'A++']], st.size)}</div>
     <div class="setting"><span>Play each verse as you swipe</span><button class="switch ${st.autoplay ? 'on' : ''}" data-sact="autoplay"></button></div>
-    <p class="muted small" style="margin-top:14px">Feed verses are narrated by a voice made on your PC (Kokoro). The Bible reader and Memorize use your phone's own voice. Everything you save stays on this device.</p>`,
+    <p class="muted small" style="margin-top:14px">Feed verses are narrated by a voice made on your PC (Kokoro). So are the chapters in the guided plans (Start here, topics, stories &amp; people), always in Heart's voice. Other chapters and Memorize use your phone's own voice. Everything you save stays on this device.</p>`,
   (a, el) => {
     const [k, v] = a.split(':');
     if (k === 'autoplay') { st.autoplay = !st.autoplay; el.classList.toggle('on', st.autoplay); }
@@ -683,7 +731,7 @@ function openSettings() {
       st[k] = k === 'voice' ? v : +v;
       $$(`[data-sact^="${k}:"]`).forEach((b) => b.classList.toggle('on', b === el));
       if (k === 'size') applySize();
-      if (k === 'speed') audio.playbackRate = st.speed;
+      if (k === 'speed') { audio.playbackRate = st.speed; narr.playbackRate = st.speed; }
     }
     save();
   });
@@ -1366,6 +1414,7 @@ async function start() {
   applySize();
   [INDEX, FEED] = await Promise.all([fetch('data/index.json').then((r) => r.json()), fetch('data/feed.json').then((r) => r.json())]);
   timings(S.settings.voice);
+  loadNarration();
   renderFeedShell();
   updateBadge();
   if ('serviceWorker' in navigator && !/[?&]nosw/.test(location.search)) {

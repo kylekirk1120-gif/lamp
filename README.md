@@ -15,6 +15,8 @@ No accounts and no social features. Everything you save stays on your phone.
   through the Bible (in a year, New Testament in 90 days, the Gospels, Psalms & Proverbs) and section by section.
   Any book can also be read as a chapter-a-day plan. Plans are self-paced: "Day 5" is the next day you haven't
   finished. A bar in the reader takes you through each day's readings; its 🔈 reads that day's verses aloud.
+  Every chapter in the guided plans (Start here, topics, stories & people: 187 chapters) is narrated by Heart, made on the PC.
+  The through-the-Bible plans and other chapters use the phone's own voice: narrating the whole Bible would be ~1.3 GB a voice.
 - **Bible:** all 66 books and 31,102 verses, listed by section with a one-line description of each book. Psalm titles show as headings. Search covers every verse, or
   type a reference ("john 3:16", "1 cor 13", "ps 23"). Tap verses to save, memorize, listen, share or copy. 🔈 reads the
   chapter aloud with the phone's own voice. If that voice plays nothing (some iOS versions mute it in home-screen apps),
@@ -37,11 +39,13 @@ python tools\build_bible.py            # source\bsb.txt -> data\books\NN.json + 
 python tools\feed_verses.py            # checks the feed references -> data\feed.json
 python tools\build_plans.py            # reading plans, book groups, book descriptions -> data\plans.json
 .venv\Scripts\python.exe tools\make_audio.py   # narrates the feed (Kokoro) and times each word (Whisper)
+.venv\Scripts\python.exe tools\make_plan_audio.py   # narrates the guided plans' chapters with Heart (~2 h; resumable)
 ```
 
 - `source/bsb.txt` comes from https://bereanbible.com/bsb.txt.
 - `make_audio.py` needs the Kokoro model in `models/` (not in git) and reuses Murmur's Whisper model.
-- Edit the verse list in `tools/feed_verses.py`, then rerun the last two commands.
+- Edit the verse list in `tools/feed_verses.py`, then rerun `feed_verses.py` and `make_audio.py`.
+- After adding chapters to a guided plan, rerun `make_plan_audio.py`: it only makes the chapters that are missing.
 - After changing app files, bump `VERSION` in `sw.js` so installed phones update.
 
 ## Files
@@ -50,3 +54,4 @@ python tools\build_plans.py            # reading plans, book groups, book descri
 - `sw.js`: offline support. Bible books and narration are cached as they're used, and the whole Bible downloads in the background after the first visit.
 - `data/`: Bible text, feed list
 - `audio/<voice>/`: narrated feed verses (MP3) + `timings.json` (start time of each word)
+- `audio/af_heart/ch/`: narrated plan chapters (MP3, one per chapter) + `audio/af_heart/chapters.json` (start time of each verse)
