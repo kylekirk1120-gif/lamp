@@ -271,12 +271,30 @@ async function renderFeed() {
       <div class="bar"></div>
     </section>`;
   }).join('');
+  fitVerses();
   list.scrollTop = 0;
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting && e.intersectionRatio > 0.6) activateCard(e.target);
   }, { root: list, threshold: [0.6] });
   $$('.card', list).forEach((c) => io.observe(c));
 }
+
+// Keep every card's text below the feed header and inside the card: tell the CSS how tall the header is,
+// then shrink the text of any verse that is still too tall for the space left.
+function fitVerses() {
+  const cards = $$('#feed-list .card');
+  if (!cards.length || !cards[0].clientHeight) return; // feed not on screen; go('feed') fits it when shown
+  document.documentElement.style.setProperty('--feed-head', $('#feed-top').offsetHeight + 'px');
+  const pad = getComputedStyle(cards[0]);
+  const room = cards[0].clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom);
+  const verses = cards.map((c) => $('.verse', c));
+  verses.forEach((v) => { v.style.fontSize = ''; });
+  for (const v of verses.filter((v) => v.parentNode.offsetHeight > room)) {
+    let px = parseFloat(getComputedStyle(v).fontSize);
+    while (v.parentNode.offsetHeight > room && px > 14) v.style.fontSize = --px + 'px';
+  }
+}
+addEventListener('resize', fitVerses);
 
 function activateCard(el) {
   if (current && current.el === el) return;
@@ -736,7 +754,7 @@ function openSettings() {
     save();
   });
 }
-function applySize() { document.documentElement.style.setProperty('--verse-size', S.settings.size + 'px'); }
+function applySize() { document.documentElement.style.setProperty('--verse-size', S.settings.size + 'px'); fitVerses(); }
 
 // ================================================================ MEMORIZE
 const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120]; // days until next review, by box
@@ -1397,6 +1415,7 @@ function go(t) {
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
   $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + t));
   closeSheet();
+  if (t === 'feed') fitVerses();
   if (t === 'memorize') { P = null; renderMemorize(); }
   if (t === 'saved') renderSaved();
   if (t === 'plans') renderPlans();

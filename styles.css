@@ -29,12 +29,13 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 /* ---------- feed ---------- */
 #feed-list { position: absolute; inset: 0; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; }
 #feed-list::-webkit-scrollbar { display: none; }
-.card { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; overflow: clip; display: flex; align-items: center; }
+/* --feed-head is the header's height, set by fitVerses() in app.js, so the verse is centered in the space below the header and never slides under it */
+.card { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; overflow: clip; display: flex; padding: var(--feed-head, 0px) 0 24px; }
 .card .bg { position: absolute; inset: -20%; background: radial-gradient(60% 45% at 30% 30%, var(--c1), transparent 70%), radial-gradient(55% 50% at 75% 70%, var(--c2), transparent 70%), linear-gradient(160deg, var(--c3), var(--ink) 80%); animation: drift 22s ease-in-out infinite alternate; }
 .card .bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 35%, rgba(5, 8, 15, .55)); }
 @keyframes drift { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(3%, 3%, 0) scale(1.08); } }
 @media (prefers-reduced-motion: reduce) { .card .bg { animation: none; } }
-.card .content { position: relative; padding: 0 74px 0 26px; width: 100%; }
+.card .content { position: relative; padding: 0 74px 0 26px; width: 100%; margin: auto 0; }
 .topic-tag { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold2); opacity: .85; margin-bottom: 14px; }
 .verse { font: 400 var(--verse-size)/1.42 var(--serif); margin: 0; text-wrap: pretty; text-shadow: 0 1px 12px rgba(0, 0, 0, .35); }
 .verse.long { font-size: calc(var(--verse-size) * .82); }

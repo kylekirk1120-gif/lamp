@@ -1,5 +1,5 @@
 // Lamp offline support. Bump VERSION whenever app files change so phones pick up the update.
-const VERSION = 'lamp-v9';
+const VERSION = 'lamp-v10';
 const SHELL = ['./', 'index.html', 'app.js', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'icons/apple-touch-icon.png', 'data/index.json', 'data/feed.json', 'data/plans.json', 'audio/af_heart/timings.json', 'audio/am_adam/timings.json', 'audio/af_heart/chapters.json'];
 const DATA = 'lamp-data-v1'; // Bible books and narration: kept across app updates
